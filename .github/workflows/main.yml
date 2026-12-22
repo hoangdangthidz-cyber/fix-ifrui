@@ -1,0 +1,46 @@
+name: Patch iFruitAddon2
+on: [push, workflow_dispatch]
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Patch CheckGameVersion
+        run: |
+          mkdir -p patcher && cd patcher
+          dotnet new console -n Patcher --force
+          cd Patcher
+          dotnet add package Mono.Cecil
+          cat << 'EOF' > Program.cs
+          using System;
+          using System.Linq;
+          using Mono.Cecil;
+          using Mono.Cecil.Cil;
+
+          class Program {
+              static void Main() {
+                  var asm = AssemblyDefinition.ReadAssembly("../../iFruitAddon2.dll");
+                  foreach (var type in asm.MainModule.Types) {
+                      var method = type.Methods.FirstOrDefault(m => m.Name == "CheckGameVersion");
+                      if (method != null && method.HasBody) {
+                          var il = method.Body.GetILProcessor();
+                          method.Body.Instructions.Clear();
+                          method.Body.ExceptionHandlers.Clear();
+                          method.Body.Variables.Clear();
+                          il.Append(il.Create(OpCodes.Ret));
+                          Console.WriteLine($"Patched: {type.FullName}.{method.Name}()");
+                      }
+                  }
+                  asm.Write("../../iFruitAddon2_patched.dll");
+              }
+          }
+          EOF
+          dotnet run
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iFruitAddon2_patched
+          path: iFruitAddon2_patched.dll
